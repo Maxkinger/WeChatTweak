@@ -15,9 +15,16 @@ struct Patcher {
         case not64BitMachO(magic: UInt32)
         case vaNotFound(arch: String, va: UInt64)
         case noArchMatched
+        case unexpectedBytes(arch: String, va: UInt64)
     }
 
     static func patch(binary: URL, config: Config) throws {
+        // Check every expected instruction before changing any bytes in this binary.
+        try apply(binary: binary, config: config, write: false)
+        try apply(binary: binary, config: config, write: true)
+    }
+
+    private static func apply(binary: URL, config: Config, write: Bool) throws {
         guard FileManager.default.fileExists(atPath: binary.path) else {
             throw Error.invalidFile
         }
@@ -66,7 +73,9 @@ struct Patcher {
                                       sliceOffset: UInt64(entry.offset),
                                       targetVA: target.addr,
                                       patch: target.asm,
-                                      archName: target.arch.rawValue)
+                                      expected: target.expected,
+                                      archName: target.arch.rawValue,
+                                      write: write)
                     patchedCount += 1
                 }
             }
@@ -93,7 +102,9 @@ struct Patcher {
                                   sliceOffset: 0,
                                   targetVA: target.addr,
                                   patch: target.asm,
-                                  archName: target.arch.rawValue)
+                                  expected: target.expected,
+                                  archName: target.arch.rawValue,
+                                  write: write)
                 patchedCount += 1
             }
         }
@@ -107,7 +118,9 @@ struct Patcher {
                                       sliceOffset: UInt64,
                                       targetVA: UInt64,
                                       patch: Data,
-                                      archName: String) throws {
+                                      expected: Data?,
+                                      archName: String,
+                                      write: Bool) throws {
 
         // 读 slice 内 mach_header_64
         try fh.seek(toOffset: sliceOffset)
@@ -144,11 +157,22 @@ struct Patcher {
 
                 if vmaddr <= targetVA && targetVA < vmaddr + vmsize {
                     let fileOffset = sliceOffset + fileoff + (targetVA - vmaddr)
-                    print("[\(archName)] vmaddr=\(String(format: "0x%llx", vmaddr)), fileoff=\(String(format: "0x%llx", fileoff)), sliceoff=\(String(format: "0x%llx", sliceOffset))")
-                    print("[\(archName)] patch VA=\(String(format: "0x%llx", targetVA)), fileoff=\(String(format: "0x%llx", fileOffset))")
+                    if write {
+                        print("[\(archName)] vmaddr=\(String(format: "0x%llx", vmaddr)), fileoff=\(String(format: "0x%llx", fileoff)), sliceoff=\(String(format: "0x%llx", sliceOffset))")
+                        print("[\(archName)] patch VA=\(String(format: "0x%llx", targetVA)), fileoff=\(String(format: "0x%llx", fileOffset))")
+                    }
 
                     try fh.seek(toOffset: fileOffset)
-                    try fh.write(contentsOf: patch)
+                    if let expected {
+                        let current = try fh.read(upToCount: expected.count)
+                        guard current == expected || current == patch else {
+                            throw Error.unexpectedBytes(arch: archName, va: targetVA)
+                        }
+                    }
+                    if write {
+                        try fh.seek(toOffset: fileOffset)
+                        try fh.write(contentsOf: patch)
+                    }
                     return
                 }
             }

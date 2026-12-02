@@ -64,6 +64,27 @@ extension Tweak {
 
 }
 
+// MARK: Clone for WeChat 4.2.1
+extension Tweak {
+    struct CloneApp: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "clone",
+            abstract: "Create an independently signed WeChat app for another account"
+        )
+
+        @OptionGroup
+        var options: Tweak.Options
+
+        @Option(name: .long, help: "Clone number (2 through 9)")
+        var number: Int = 2
+
+        mutating func run() async throws {
+            let destination = try Clone.create(source: options.app, number: number)
+            print("Created \(destination.path)")
+        }
+    }
+}
+
 // MARK: Tweak
 struct Tweak: AsyncParsableCommand {
     enum Error: LocalizedError {
@@ -121,7 +142,8 @@ struct Tweak: AsyncParsableCommand {
         abstract: "A command-line tool for tweaking WeChat.",
         subcommands: [
             Versions.self,
-            Patch.self
+            Patch.self,
+            CloneApp.self
         ]
     )
 
@@ -133,6 +155,7 @@ struct Tweak: AsyncParsableCommand {
 
 Task {
     await Tweak.main()
+    Darwin.exit(EXIT_SUCCESS)
 }
 
 Dispatch.dispatchMain()

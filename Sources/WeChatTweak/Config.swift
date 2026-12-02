@@ -27,11 +27,13 @@ struct Config: Decodable {
         let arch: Arch
         let addr: UInt64
         let asm: Data
+        let expected: Data?
 
         private enum CodingKeys: CodingKey {
             case arch
             case addr
             case asm
+            case expected
         }
 
         init(from decoder: any Decoder) throws {
@@ -59,22 +61,30 @@ struct Config: Decodable {
                 }
                 return value
             }()
+            let asmSize = self.asm.count
+            self.expected = try {
+                guard let hex = try container.decodeIfPresent(String.self, forKey: .expected) else {
+                    return nil
+                }
+                guard let value = Data(hex: hex), value.count == asmSize else {
+                    throw DecodingError.dataCorruptedError(
+                        forKey: CodingKeys.expected,
+                        in: container,
+                        debugDescription: "Invalid Entry.expected"
+                    )
+                }
+                return value
+            }()
         }
     }
 
     struct Target: Decodable {
         let identifier: String
+        let binary: String?
         let entries: [Entry]
 
-        private enum CodingKeys: CodingKey {
-            case identifier
-            case entries
-        }
-
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.identifier = try container.decode(String.self, forKey: .identifier)
-            self.entries = try container.decode([Entry].self, forKey: .entries)
+        var relativeBinaryPath: String {
+            binary ?? "Contents/MacOS/WeChat"
         }
     }
 
