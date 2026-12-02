@@ -46,7 +46,7 @@ extension Tweak {
             print("Matched config: \(config)")
 
             print("------ Patch ------")
-            try await Command.patch(
+            let modifiedFiles = try await Command.patch(
                 app: options.app,
                 config: config
             )
@@ -54,7 +54,8 @@ extension Tweak {
 
             print("------ Resign ------")
             try await Command.resign(
-                app: options.app
+                app: options.app,
+                modifiedFiles: modifiedFiles
             )
             print("Done!")
 
@@ -62,6 +63,27 @@ extension Tweak {
         }
     }
 
+}
+
+// MARK: Clone for WeChat 4.2.1
+extension Tweak {
+    struct CloneApp: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "clone",
+            abstract: "Create an independently signed WeChat app for another account"
+        )
+
+        @OptionGroup
+        var options: Tweak.Options
+
+        @Option(name: .long, help: "Clone number (2 through 9)")
+        var number: Int = 2
+
+        mutating func run() async throws {
+            let destination = try Clone.create(source: options.app, number: number)
+            print("Created \(destination.path)")
+        }
+    }
 }
 
 // MARK: Tweak
@@ -113,7 +135,7 @@ struct Tweak: AsyncParsableCommand {
                 }
             }
         )
-        var config: URL = URL(string:"https://raw.githubusercontent.com/sunnyyoung/WeChatTweak/refs/heads/master/config.json")!
+        var config: URL = URL(string:"https://raw.githubusercontent.com/Maxkinger/WeChatTweak/refs/heads/master/config.json")!
     }
 
     static let configuration = CommandConfiguration(
@@ -121,7 +143,8 @@ struct Tweak: AsyncParsableCommand {
         abstract: "A command-line tool for tweaking WeChat.",
         subcommands: [
             Versions.self,
-            Patch.self
+            Patch.self,
+            CloneApp.self
         ]
     )
 
@@ -133,6 +156,7 @@ struct Tweak: AsyncParsableCommand {
 
 Task {
     await Tweak.main()
+    Darwin.exit(EXIT_SUCCESS)
 }
 
 Dispatch.dispatchMain()
