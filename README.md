@@ -30,16 +30,22 @@ wechattweak versions
 
 ### 微信 4.2.1.12（构建号 270604）
 
-此版本的补丁针对 Apple 芯片（arm64），支持防撤回和禁用自动更新。请先完全退出微信，再运行：
+此版本的补丁针对 Apple 芯片（arm64），支持防撤回和禁用自动更新。请从本 fork 包含 270604 配置的分支构建；上面的 Homebrew 命令安装的是原仓库版本。
 
 ```bash
-sudo wechattweak patch
+swift build -c release
+./.build/release/wechattweak versions --config "$PWD/config.json"
+# 确认 Current version 为 270604 后，先完全退出微信并备份 WeChat.app：
+ditto /Applications/WeChat.app "$HOME/Desktop/WeChat-270604-backup.app"
+sudo ./.build/release/wechattweak patch --config "$PWD/config.json"
+codesign --verify --deep --strict /Applications/WeChat.app
 ```
 
 微信 4.2.1 的多开使用独立应用副本。每个副本有自己的应用标识和数据容器，不需要对微信的单实例检查打补丁：
 
 ```bash
-sudo wechattweak clone --number 2
+sudo ./.build/release/wechattweak clone --number 2
+codesign --verify --deep --strict /Applications/WeChat2.app
 open /Applications/WeChat2.app
 ```
 
