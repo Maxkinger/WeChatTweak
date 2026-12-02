@@ -88,7 +88,7 @@ enum Clone {
 
         _ = try? Command.run("/usr/bin/xattr", ["-cr", destination.path])
         try Command.run("/usr/bin/codesign", [
-            "--force", "--deep", "--preserve-metadata=flags,runtime",
+            "--force", "--deep",
             "--entitlements", entitlementURL.path, "--sign", "-", destination.path
         ])
         try Command.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", destination.path])

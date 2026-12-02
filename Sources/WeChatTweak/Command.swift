@@ -24,8 +24,9 @@ struct Command {
         return info["CFBundleVersion"] as? String
     }
 
-    static func patch(app: URL, config: Config) async throws {
+    static func patch(app: URL, config: Config) async throws -> [URL] {
         let grouped = Dictionary(grouping: config.targets, by: \.relativeBinaryPath)
+        var modifiedFiles: [URL] = []
         for (relativePath, targets) in grouped.sorted(by: { $0.key < $1.key }) {
             let parts = relativePath.split(separator: "/", omittingEmptySubsequences: false)
             guard parts.first == "Contents", !parts.contains(".."), !parts.contains(""),
@@ -41,16 +42,28 @@ struct Command {
                 binary: binary,
                 config: Config(version: config.version, targets: targets)
             )
+            modifiedFiles.append(binary)
         }
+        return modifiedFiles
     }
 
-    static func resign(app: URL) async throws {
-        // Keep WeChat's sandbox entitlements when replacing its signature.
+    static func resign(app: URL, modifiedFiles: [URL]) async throws {
+        // Resources/wechat.dylib is not nested code to codesign --deep, so sign
+        // each patched Mach-O explicitly before signing the bundle.
         _ = try? run("/usr/bin/xattr", ["-cr", app.path])
+        for file in modifiedFiles {
+            try run("/usr/bin/codesign", ["--force", "--sign", "-", file.path])
+        }
+        // Keep sandbox entitlements, but do not preserve hardened runtime:
+        // an ad-hoc main executable has no Team ID to match Tencent's libraries.
         try run("/usr/bin/codesign", [
-            "--force", "--deep", "--preserve-metadata=entitlements,flags,runtime",
+            "--force", "--deep", "--preserve-metadata=entitlements",
             "--sign", "-", app.path
         ])
+        for file in modifiedFiles {
+            try run("/usr/bin/codesign", ["--verify", file.path])
+        }
+        try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
     }
 
     @discardableResult
